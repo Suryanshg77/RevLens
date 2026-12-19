@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: revlens
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn revlens.server:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DATABASE_PATH
+        value: data/revlens.db
+      - key: MAX_UPLOAD_MB
+        value: "5"
+      - key: ADMIN_API_KEY
+        sync: false
