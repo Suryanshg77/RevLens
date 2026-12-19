@@ -1,0 +1,21 @@
+-- Power BI DAX measures for the RevLens star schema
+-- Relationships:
+--   fact_orders[date_key]    -> dim_date[date_key]
+--   fact_orders[customer_id] -> dim_customers[customer_id]
+--   fact_orders[product_id]  -> dim_products[product_id]
+--   dim_campaigns[month_label] -> dim_date[month_label] (many-to-many or bridged via month table)
+
+Net Revenue = SUM(fact_orders[net_revenue])
+Gross Profit = SUM(fact_orders[gross_profit])
+Gross Margin % = DIVIDE([Gross Profit], [Net Revenue], 0)
+Marketing Spend = SUM(dim_campaigns[spend_inr])
+Contribution Margin = [Gross Profit] - [Marketing Spend]
+Contribution Margin % = DIVIDE([Contribution Margin], [Net Revenue], 0)
+Blended ROAS = DIVIDE([Net Revenue], [Marketing Spend], 0)
+Active Customers = DISTINCTCOUNT(fact_orders[customer_id])
+AOV = DIVIDE([Net Revenue], COUNTROWS(fact_orders), 0)
+Blended CAC = DIVIDE([Marketing Spend], [Active Customers], 0)
+
+Net Revenue MoM % =
+VAR PrevMonth = CALCULATE([Net Revenue], DATEADD(dim_date[full_date], -1, MONTH))
+RETURN DIVIDE([Net Revenue] - PrevMonth, PrevMonth, BLANK())
