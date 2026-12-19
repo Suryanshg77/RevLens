@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import hmac
+import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, UploadFile
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -36,15 +37,31 @@ def _require_api_key(x_api_key: str | None = Header(default=None, alias="X-API-K
 
 def create_app(db_path: Path | str | None = None) -> FastAPI:
     resolved_db = resolve_db_path(db_path)
+    db_lock = threading.Lock()
+    db_state = {"ready": False}
+
+    def ensure_db() -> None:
+        if db_state["ready"]:
+            return
+        with db_lock:
+            if not db_state["ready"]:
+                init_db(resolved_db)
+                seed_database(resolved_db, reset=False)
+                db_state["ready"] = True
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
-        init_db(resolved_db)
-        seed_database(resolved_db, reset=False)
+        ensure_db()
         yield
 
     app = FastAPI(title="RevLens API", version="1.0.0", lifespan=lifespan)
     app.state.db_path = resolved_db
+
+    @app.middleware("http")
+    async def init_on_first_api_call(request: Request, call_next):
+        if request.url.path.startswith("/api/"):
+            ensure_db()
+        return await call_next(request)
 
     if WEB_DIR.exists():
         app.mount("/static", StaticFiles(directory=str(WEB_DIR)), name="static")
@@ -52,6 +69,10 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
     @app.get("/", include_in_schema=False)
     def index():
         return FileResponse(WEB_DIR / "index.html")
+
+    @app.get("/favicon.ico", include_in_schema=False)
+    def favicon():
+        return Response(status_code=204)
 
     @app.get("/api/health")
     def health() -> dict[str, Any]:

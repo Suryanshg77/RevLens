@@ -18,7 +18,7 @@ MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "4"))
 def resolve_db_path(override: Path | str | None = None) -> Path:
     if override is not None:
         raw = Path(override)
-    elif os.getenv("VERCEL") and not os.getenv("DATABASE_PATH"):
+    elif os.getenv("VERCEL") or os.getenv("VERCEL_ENV"):
         raw = Path("/tmp/revlens.db")
     else:
         raw = Path(os.getenv("DATABASE_PATH", "data/revlens.db"))
