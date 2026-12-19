@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RevLens — Commercial Analytics</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    .num { font-variant-numeric: tabular-nums; }
+    .tab-btn.active { border-bottom: 2px solid #0f172a; color: #0f172a; font-weight: 600; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen">
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-20">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h1 class="text-lg font-semibold tracking-tight text-slate-900">RevLens</h1>
+        <p class="text-xs text-slate-500">Revenue, Cohort &amp; Margin Analytics</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <button id="btn-excel" class="px-3 py-1.5 rounded border border-slate-300 bg-white hover:bg-slate-100 font-medium">Export Excel (.xlsx)</button>
+        <button id="btn-bi" class="px-3 py-1.5 rounded border border-slate-300 bg-white hover:bg-slate-100 font-medium">BI Star Schema (.zip)</button>
+        <button id="btn-upload-open" class="px-3 py-1.5 rounded bg-slate-900 text-white hover:bg-slate-800 font-medium">Upload CSV</button>
+        <a href="/docs" target="_blank" class="px-2.5 py-1.5 text-slate-600 hover:text-slate-900 underline">API Docs</a>
+      </div>
+    </div>
+    <div class="border-t border-slate-100 bg-slate-50/70">
+      <div class="max-w-7xl mx-auto px-4 py-2.5 grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
+        <label class="flex flex-col gap-1">
+          <span class="text-slate-500">Start Month</span>
+          <select id="f-start" class="border border-slate-300 rounded px-2 py-1 bg-white"></select>
+        </label>
+        <label class="flex flex-col gap-1">
+          <span class="text-slate-500">End Month</span>
+          <select id="f-end" class="border border-slate-300 rounded px-2 py-1 bg-white"></select>
+        </label>
+        <label class="flex flex-col gap-1">
+          <span class="text-slate-500">Region</span>
+          <select id="f-region" class="border border-slate-300 rounded px-2 py-1 bg-white"></select>
+        </label>
+        <label class="flex flex-col gap-1">
+          <span class="text-slate-500">Channel</span>
+          <select id="f-channel" class="border border-slate-300 rounded px-2 py-1 bg-white"></select>
+        </label>
+        <label class="flex flex-col gap-1">
+          <span class="text-slate-500">Category</span>
+          <select id="f-category" class="border border-slate-300 rounded px-2 py-1 bg-white"></select>
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 py-5 space-y-5">
+    <section id="kpi-grid" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3"></section>
+
+    <nav class="border-b border-slate-200 flex gap-5 text-sm text-slate-500 overflow-x-auto">
+      <button class="tab-btn active pb-2.5 whitespace-nowrap" data-tab="overview">Overview</button>
+      <button class="tab-btn pb-2.5 whitespace-nowrap" data-tab="bridge">Margin Bridge</button>
+      <button class="tab-btn pb-2.5 whitespace-nowrap" data-tab="cohorts">Cohorts &amp; RFM</button>
+      <button class="tab-btn pb-2.5 whitespace-nowrap" data-tab="pricing">Pricing &amp; Anomalies</button>
+      <button class="tab-btn pb-2.5 whitespace-nowrap" data-tab="audit">Data Quality</button>
+    </nav>
+
+    <section id="tab-overview" class="tab-panel space-y-4">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="lg:col-span-2 bg-white border border-slate-200 rounded p-4">
+          <h2 class="text-sm font-semibold mb-2">Monthly Net Revenue &amp; Contribution Margin</h2>
+          <div id="chart-trend" class="h-72"></div>
+        </div>
+        <div class="bg-white border border-slate-200 rounded p-4">
+          <h2 class="text-sm font-semibold mb-2">Channel Contribution &amp; ROAS</h2>
+          <div id="chart-channel" class="h-72"></div>
+        </div>
+      </div>
+      <div class="bg-white border border-slate-200 rounded p-4 overflow-x-auto">
+        <h2 class="text-sm font-semibold mb-2">Regional Breakdown</h2>
+        <table class="w-full text-xs text-left">
+          <thead class="border-b border-slate-200 text-slate-500">
+            <tr><th class="py-2">Region</th><th class="py-2 text-right">Orders</th><th class="py-2 text-right">Net Revenue</th><th class="py-2 text-right">Gross Profit</th><th class="py-2 text-right">Gross Margin</th></tr>
+          </thead>
+          <tbody id="tbl-regions" class="divide-y divide-slate-100 num"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="tab-bridge" class="tab-panel hidden space-y-4">
+      <div class="bg-white border border-slate-200 rounded p-4 space-y-4">
+        <div class="flex flex-wrap items-end gap-3 text-xs">
+          <label class="flex flex-col gap-1"><span class="text-slate-500">Period A Start</span><select id="b-p1s" class="border border-slate-300 rounded px-2 py-1"></select></label>
+          <label class="flex flex-col gap-1"><span class="text-slate-500">Period A End</span><select id="b-p1e" class="border border-slate-300 rounded px-2 py-1"></select></label>
+          <label class="flex flex-col gap-1"><span class="text-slate-500">Period B Start</span><select id="b-p2s" class="border border-slate-300 rounded px-2 py-1"></select></label>
+          <label class="flex flex-col gap-1"><span class="text-slate-500">Period B End</span><select id="b-p2e" class="border border-slate-300 rounded px-2 py-1"></select></label>
+          <button id="btn-bridge-run" class="px-3 py-1.5 rounded bg-slate-900 text-white font-medium">Update Bridge</button>
+          <span id="bridge-check" class="text-slate-500 ml-auto"></span>
+        </div>
+        <div id="chart-bridge" class="h-80"></div>
+      </div>
+    </section>
+
+    <section id="tab-cohorts" class="tab-panel hidden space-y-4">
+      <div class="bg-white border border-slate-200 rounded p-4">
+        <h2 class="text-sm font-semibold mb-2">Monthly Cohort Retention (%)</h2>
+        <div id="chart-cohorts" class="h-80"></div>
+      </div>
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="bg-white border border-slate-200 rounded p-4">
+          <h2 class="text-sm font-semibold mb-2">RFM Segment Revenue Share</h2>
+          <div id="chart-rfm" class="h-72"></div>
+        </div>
+        <div class="bg-white border border-slate-200 rounded p-4 overflow-x-auto">
+          <h2 class="text-sm font-semibold mb-2">RFM Segment Detail (SQL NTILE(4))</h2>
+          <table class="w-full text-xs text-left">
+            <thead class="border-b border-slate-200 text-slate-500">
+              <tr><th class="py-2">Segment</th><th class="py-2 text-right">Users</th><th class="py-2 text-right">Recency (d)</th><th class="py-2 text-right">Freq</th><th class="py-2 text-right">Revenue</th><th class="py-2 text-right">Rev Share</th></tr>
+            </thead>
+            <tbody id="tbl-rfm" class="divide-y divide-slate-100 num"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-pricing" class="tab-panel hidden space-y-4">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="bg-white border border-slate-200 rounded p-4 overflow-x-auto">
+          <h2 class="text-sm font-semibold mb-2">Fixed-Effects Price Elasticity by Category</h2>
+          <table class="w-full text-xs text-left">
+            <thead class="border-b border-slate-200 text-slate-500">
+              <tr><th class="py-2">Category</th><th class="py-2 text-right">Elasticity</th><th class="py-2 text-right">R&sup2;</th><th class="py-2 text-right">Margin</th><th class="py-2">Tier</th></tr>
+            </thead>
+            <tbody id="tbl-elasticity" class="divide-y divide-slate-100 num"></tbody>
+          </table>
+        </div>
+        <div class="bg-white border border-slate-200 rounded p-4 space-y-3">
+          <h2 class="text-sm font-semibold">What-If Pricing Simulator</h2>
+          <div class="grid grid-cols-3 gap-2 text-xs">
+            <label class="flex flex-col gap-1"><span class="text-slate-500">Category</span><select id="sim-cat" class="border border-slate-300 rounded px-2 py-1"></select></label>
+            <label class="flex flex-col gap-1"><span class="text-slate-500">List Price %</span><input id="sim-price" type="number" step="1" value="5" class="border border-slate-300 rounded px-2 py-1" /></label>
+            <label class="flex flex-col gap-1"><span class="text-slate-500">Discount pp</span><input id="sim-disc" type="number" step="0.5" value="-2" class="border border-slate-300 rounded px-2 py-1" /></label>
+          </div>
+          <button id="btn-sim" class="px-3 py-1.5 text-xs rounded bg-slate-900 text-white font-medium">Run Simulation</button>
+          <div id="sim-result" class="text-xs bg-slate-50 border border-slate-200 rounded p-3 text-slate-700">Select inputs and run a scenario.</div>
+        </div>
+      </div>
+      <div class="bg-white border border-slate-200 rounded p-4 overflow-x-auto">
+        <h2 class="text-sm font-semibold mb-2">Rolling 6-Month Z-Score Margin &amp; Discount Anomalies</h2>
+        <table class="w-full text-xs text-left">
+          <thead class="border-b border-slate-200 text-slate-500">
+            <tr><th class="py-2">Month</th><th class="py-2">SKU</th><th class="py-2">Product</th><th class="py-2 text-right">Disc % (Base)</th><th class="py-2 text-right">Margin % (Base)</th><th class="py-2 text-right">Margin Z</th><th class="py-2">Severity</th></tr>
+          </thead>
+          <tbody id="tbl-anomalies" class="divide-y divide-slate-100 num"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="tab-audit" class="tab-panel hidden space-y-4">
+      <div class="bg-white border border-slate-200 rounded p-4">
+        <h2 class="text-sm font-semibold mb-2">Star Schema Row Counts</h2>
+        <div id="db-counts" class="grid grid-cols-2 sm:grid-cols-6 gap-2 text-xs num"></div>
+      </div>
+      <div class="bg-white border border-slate-200 rounded p-4 overflow-x-auto">
+        <h2 class="text-sm font-semibold mb-2">ETL Ingestion Audit Log</h2>
+        <table class="w-full text-xs text-left">
+          <thead class="border-b border-slate-200 text-slate-500">
+            <tr><th class="py-2">Run</th><th class="py-2">Timestamp (UTC)</th><th class="py-2">Source</th><th class="py-2 text-right">Received</th><th class="py-2 text-right">Loaded</th><th class="py-2 text-right">Rejected</th><th class="py-2">Status</th><th class="py-2">Notes</th></tr>
+          </thead>
+          <tbody id="tbl-audit" class="divide-y divide-slate-100 num"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <div id="upload-modal" class="fixed inset-0 bg-slate-900/50 hidden items-center justify-center z-30 p-4">
+    <div class="bg-white rounded border border-slate-200 max-w-md w-full p-5 space-y-3 text-xs">
+      <div class="flex justify-between items-center">
+        <h3 class="text-sm font-semibold">Upload Orders CSV</h3>
+        <button id="btn-upload-close" class="text-slate-400 hover:text-slate-700 text-base">&times;</button>
+      </div>
+      <p class="text-slate-500">Required columns: <code>order_date, customer_id, sku_code, channel, region, quantity, unit_price, discount_pct</code></p>
+      <input id="up-key" type="password" placeholder="Admin API Key (X-API-Key)" class="w-full border border-slate-300 rounded px-2.5 py-1.5" />
+      <input id="up-file" type="file" accept=".csv" class="w-full border border-slate-300 rounded px-2 py-1.5" />
+      <button id="btn-upload-go" class="w-full py-2 rounded bg-slate-900 text-white font-medium">Validate &amp; Ingest</button>
+      <pre id="up-out" class="hidden bg-slate-50 border border-slate-200 rounded p-2 whitespace-pre-wrap"></pre>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
